@@ -2055,16 +2055,18 @@ function renderOmluvenkyList(akceId, prefix = "") {
 
   let html = `<div style="display:flex; flex-direction:column; gap:6px;">`;
   omluveni.forEach(item => {
-    const duvodText = (item.duvod && item.duvod.trim()) ? escapeHtml(item.duvod.trim()) : `<em style="color:var(--text-muted);">důvod neuveden</em>`;
+    const hasDuvod = !!(item.duvod && item.duvod.trim());
     html += `
       <div style="background:var(--surface); border:1px solid var(--border); border-left:3px solid var(--danger); border-radius:6px; padding:6px 10px; font-size:13px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; ${hasDuvod ? 'margin-bottom:2px;' : ''}">
           <strong style="color:var(--text);">${escapeHtml(item.jmeno)}</strong>
           <span style="font-size:11px; color:var(--text-muted); font-weight:600;">${escapeHtml(item.sekce || "")}</span>
         </div>
-        <div style="font-size:12px; color:var(--text-muted);">
-          💬 Důvod: <span style="color:var(--text);">${duvodText}</span>
-        </div>
+        ${hasDuvod ? `
+          <div style="font-size:12px; color:var(--text-muted);">
+            💬 Důvod: <span style="color:var(--text);">${escapeHtml(item.duvod.trim())}</span>
+          </div>
+        ` : ''}
       </div>
     `;
   });
