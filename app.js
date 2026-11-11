@@ -1235,30 +1235,27 @@ function generateRosterHtml(akceId) {
     ? akce.dirigent.trim() 
     : "Jiří Sycha";
 
-  const dirigentPotvrdil = potvrdili.some(p => p.jmeno === dirigentJmeno);
+  const dirigentPotvrdil = potvrdili.some(p => String(p.jmeno || "").trim() === dirigentJmeno);
+  const potvrdiliHudebnici = potvrdili.filter(p => String(p.jmeno || "").trim() !== dirigentJmeno);
   const grouped = {};
 
-  potvrdili.forEach(p => {
-    if (p.jmeno === dirigentJmeno) {
-      return;
-    }
-
+  potvrdiliHudebnici.forEach(p => {
     let hracSekce = String(p.sekce || "Ostatní").trim().toLowerCase();
     let nalezenaSekce = PARTITURA_SECTIONS.find(s => s.toLowerCase().includes(hracSekce) || hracSekce.includes(s.toLowerCase())) || "Ostatní / Hosté";
     if (!grouped[nalezenaSekce]) grouped[nalezenaSekce] = [];
     grouped[nalezenaSekce].push(p.jmeno);
   });
 
-  const celkemPocet = potvrdili.length + (dirigentPotvrdil ? 0 : 1);
+  const pocetHudebniku = potvrdiliHudebnici.length;
 
   let html = `
     <button class="roster-toggle" onclick="toggleRoster('${akceId}')">
-      <span>👥 Obsazení (${celkemPocet})</span>
+      <span>👥 Obsazení (${pocetHudebniku})</span>
       <span id="arrow-${akceId}">▼</span>
     </button>
     <div id="content-${akceId}" class="roster-content">
       <button type="button" class="btn-stage-toggle" onclick="openStageModalForAkce('${akceId}')">
-        🗺️ Zobrazit obsazení orchestru (${celkemPocet})
+        🗺️ Zobrazit obsazení orchestru (${pocetHudebniku})
       </button>
   `;
 
@@ -1277,7 +1274,7 @@ function generateRosterHtml(akceId) {
     if (grouped[s]) html += `<div class="roster-section"><div class="roster-section-title">${s}</div><div class="roster-members">${grouped[s].join(', ')}</div></div>`; 
   });
   if (grouped["Ostatní / Hosté"]) html += `<div class="roster-section"><div class="roster-section-title">Ostatní / Hosté</div><div class="roster-members">${grouped["Ostatní / Hosté"].join(', ')}</div></div>`;
-  if (potvrdili.length === 0 && !dirigentJmeno) html += '<div style="font-size:15px; color:var(--text-muted); font-style:italic; padding:8px 0;">Zatím nikdo nepotvrdil účast.</div>';
+  if (pocetHudebniku === 0) html += '<div style="font-size:15px; color:var(--text-muted); font-style:italic; padding:8px 0;">Zatím nikdo nepotvrdil účast.</div>';
   return html + '</div>';
 }
 
@@ -1607,7 +1604,7 @@ function bindOrchestraSvgData(prefix, akceId, cfgKM = null, cfgLimits = {}, cfgR
   });
 
   function renderHexSpot(x, y, p, isKm, secName, isDir = false) {
-    celkemHraje++;
+    if (!isDir) celkemHraje++;
     const spot = document.createElementNS("http://www.w3.org/2000/svg", "g");
 
     const stav = p.stav || "Ano";
