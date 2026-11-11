@@ -1085,6 +1085,11 @@ function renderEvents() {
 }
 
 function generateAkceHtml(akce, canEdit) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const akceTs = parseDate(akce.datum);
+  const jeProbehla = akceTs > 0 && akceTs < today.getTime();
+
   const myVote = (appData.ucast||[]).find(u => String(u.akceId) === String(akce.id) && u.jmeno === user.name);
   const jePotvrzenoAno = myVote && myVote.stav === 'Ano';
   const jePotvrzenoNe = myVote && myVote.stav === 'Ne';
@@ -1156,14 +1161,25 @@ function generateAkceHtml(akce, canEdit) {
           </div>
 
           <div class="card-body" style="padding-top: 16px;">
-            <div class="att-buttons">
-              <button class="btn-att ${jePotvrzenoAno ? 'selected-ano' : ''}" onclick="submitUcast('${akce.id}','${akce.datum}','Ano',this)">✓ Účastním se</button>
-              <button class="btn-att ${jePotvrzenoNe ? 'selected-ne' : ''}" onclick="submitUcast('${akce.id}','${akce.datum}','Ne',this)">✕ Neúčastním</button>
-            </div>
-            <div id="duvod-${akce.id}" class="duvod-box" style="display:${jePotvrzenoNe && (!myVote || !myVote.duvod) ? 'block' : 'none'}">
-              <input type="text" id="in-${akce.id}" placeholder="Důvod neúčasti" class="modal-input" style="margin-bottom:12px;">
-              <button class="btn" onclick="saveDuvod('${akce.id}','${akce.datum}',this)">Odeslat důvod</button>
-            </div>
+            ${jeProbehla ? `
+              <div style="padding: 9px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); font-size: 13.5px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span style="color: var(--text-muted); font-weight: 600;">Váš záznam:</span>
+                ${jePotvrzenoAno
+                  ? `<strong style="color: var(--success);">✓ Účast potvrzena</strong>`
+                  : (jePotvrzenoNe
+                    ? `<strong style="color: var(--danger); text-align: right;">✕ Omluven/a${(myVote && myVote.duvod && myVote.duvod.trim()) ? `: ${escapeHtml(myVote.duvod.trim())}` : ''}</strong>`
+                    : `<span style="color: var(--text-muted); font-style: italic;">Bez záznamu účasti</span>`)}
+              </div>
+            ` : `
+              <div class="att-buttons">
+                <button class="btn-att ${jePotvrzenoAno ? 'selected-ano' : ''}" onclick="submitUcast('${akce.id}','${akce.datum}','Ano',this)">✓ Účastním se</button>
+                <button class="btn-att ${jePotvrzenoNe ? 'selected-ne' : ''}" onclick="submitUcast('${akce.id}','${akce.datum}','Ne',this)">✕ Neúčastním</button>
+              </div>
+              <div id="duvod-${akce.id}" class="duvod-box" style="display:${jePotvrzenoNe && (!myVote || !myVote.duvod) ? 'block' : 'none'}">
+                <input type="text" id="in-${akce.id}" placeholder="Důvod neúčasti" class="modal-input" style="margin-bottom:12px;">
+                <button class="btn" onclick="saveDuvod('${akce.id}','${akce.datum}',this)">Odeslat důvod</button>
+              </div>
+            `}
             <div id="roster-container-${akce.id}">${generateRosterHtml(akce.id)}</div>
           </div>
         </div>
@@ -2892,7 +2908,19 @@ function obnovitOznameni(akceId) {
   });
 }
 
+function isPastAkceDate(datumStr) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const ts = parseDate(datumStr);
+  return ts > 0 && ts < today.getTime();
+}
+
 function submitUcast(id, datum, stav, btn) { 
+  if (isPastAkceDate(datum)) {
+    alert("U akce, která již proběhla, nelze měnit účast.");
+    renderEvents();
+    return;
+  }
   const origText = btn.innerText; btn.innerText = "Ukládám...";
   runGoogleScript("saveUcast", {akceId: id, datumAkce: datum, jmeno: user.name, sekce: user.section, stav: stav})
   .then(res => {
@@ -2910,6 +2938,11 @@ function submitUcast(id, datum, stav, btn) {
 }
 
 function saveDuvod(id, datum, btn) { 
+  if (isPastAkceDate(datum)) {
+    alert("U akce, která již proběhla, nelze měnit omluvenku.");
+    renderEvents();
+    return;
+  }
   const duvod = document.getElementById('in-'+id).value; btn.innerText = "Ukládám...";
   runGoogleScript("saveUcast", {akceId: id, datumAkce: datum, jmeno: user.name, sekce: user.section, stav: 'Ne', duvod: duvod})
   .then(res => {
