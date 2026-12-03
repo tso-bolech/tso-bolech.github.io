@@ -1436,3 +1436,78 @@ body.card-flipped-active .card:not(.card-flip-container) {
   border-color: #6366f1 !important;
   background: rgba(99, 102, 241, 0.08) !important;
 }
+
+/* =========================================================================
+   [TEST START] KOMPAKTNĚJŠÍ OKRAJE A LEPŠÍ ČITELNOST NA MOBILU
+   Pro vypnutí označte celý tento blok až po [TEST KONEC] a stiskněte Ctrl + /
+   ========================================================================= */
+@media (max-width: 640px) {
+  /* 1. Vnější okraj obsahu od hrany displeje (z 16 px na 6 px = +20 px šířky) */
+  .container {
+    padding: 10px 6px !important;
+  }
+
+  /* 2. Čisté zarovnání karet ke kraji kontejneru (bez záporného -4px posunu) */
+  .card,
+  .card-flip-container {
+    margin: 10px 0 !important;
+    border-radius: 12px !important;
+  }
+
+  /* 3. Vnitřní boční odsazení obsahu karty (z 16 px na 11 px = +10 px pro text) */
+  .card-top-bar {
+    padding: 7px 46px 7px 11px !important;
+    font-size: 0.9rem !important;
+  }
+
+  .card-body {
+    padding: 12px 11px !important;
+  }
+
+  /* 4. Čitelnější nadpis a vzdušnější řádkování textu (zachovává --font-scale) */
+  .card-title {
+    font-size: 1.28rem !important;
+    line-height: 1.25 !important;
+  }
+
+  .oznameni-text,
+  .formatted-note {
+    font-size: 1.04rem !important;
+    line-height: 1.5 !important;
+  }
+
+  /* 5. Kompaktnější tlačítka docházky, rozbalovací obsazení a noty */
+  .att-buttons {
+    gap: 8px !important;
+    margin-top: 12px !important;
+  }
+
+  .btn-att {
+    padding: 11px 8px !important;
+    font-size: 0.96rem !important;
+  }
+
+  .roster-toggle {
+    padding: 11px 12px !important;
+  }
+
+  .roster-content {
+    padding: 12px !important;
+  }
+
+  .nota-card {
+    padding: 10px 12px !important;
+  }
+
+  /* 6. Širší sloupce v tabulce programu na zadní straně karty */
+  .program-table td.col-author {
+    padding: 6px 6px !important;
+  }
+
+  .program-table td.col-piece {
+    padding: 6px 0 6px 6px !important;
+  }
+}
+/* =========================================================================
+   [TEST KONEC]
+   ========================================================================= */
