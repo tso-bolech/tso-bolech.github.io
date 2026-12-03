@@ -631,9 +631,9 @@ function formatRichText(raw) {
 
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
-    if (trimmed.startsWith('- ') || trimmed.startsWith('• ')) {
-      const itemContent = trimmed.substring(2);
-      result += `<div class="list-item"><span class="list-bullet">•</span><span class="list-content">${itemContent}</span></div>`;
+    if (trimmed.startsWith('- ') || trimmed.startsWith('•')) {
+      const itemContent = trimmed.replace(/^[-•]\s*/, '');
+      result += `<div class="list-item" style="display:flex; align-items:flex-start; gap:8px;"><span class="list-bullet" style="flex-shrink:0;">•</span><span class="list-content">${itemContent}</span></div>`;
     } else {
       result += lines[i];
       if (i < lines.length - 1) {
