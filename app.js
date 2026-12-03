@@ -638,7 +638,7 @@ function formatRichText(raw) {
       result += lines[i];
       if (i < lines.length - 1) {
         const nextTrimmed = lines[i + 1].trim();
-        if (!nextTrimmed.startsWith('- ') && !nextTrimmed.startsWith('• ')) {
+        if (!nextTrimmed.startsWith('- ') && !nextTrimmed.startsWith('•')) {
           result += '<br>';
         }
       }
