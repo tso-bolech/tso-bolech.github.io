@@ -625,7 +625,8 @@ function formatRichText(raw) {
   text = text.replace(/__(.*?)__/g, '<u>$1</u>');
   text = text.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
 
-  const lines = text.split('\n');
+  text = text.replace(/\[BR\]/gi, '\n');
+  const lines = text.split(/\r?\n/);
   let result = '';
 
   for (let i = 0; i < lines.length; i++) {
@@ -635,6 +636,12 @@ function formatRichText(raw) {
       result += `<div class="list-item"><span class="list-bullet">•</span><span class="list-content">${itemContent}</span></div>`;
     } else {
       result += lines[i];
+      if (i < lines.length - 1) {
+        const nextTrimmed = lines[i + 1].trim();
+        if (!nextTrimmed.startsWith('- ') && !nextTrimmed.startsWith('• ')) {
+          result += '<br>';
+        }
+      }
     }
   }
 
@@ -927,32 +934,78 @@ function formatProgramHtml(pData) {
   let lines = pData.split('\n').map(l => l.trim()).filter(l => l.length > 0);
   if (lines.length === 0) return '';
 
-  let rows = '';
-  lines.forEach((line, idx) => {
+  const parsedItems = [];
+  let songCounter = 0;
+
+  lines.forEach((line) => {
     let num = '', author = '', piece = '';
     if (line.includes('|')) {
       let parts = line.split('|');
-      num = escapeHtml(parts[0] || '').trim();
-      author = escapeHtml(parts[1] || '').trim();
-      piece = escapeHtml(parts[2] || '').trim().replace(/\[BR\]/g, '<br>');
+      num = (parts[0] || '').trim();
+      author = (parts[1] || '').trim();
+      piece = (parts[2] || '').trim();
     } else if (line.includes(' - ')) {
       let parts = line.split(' - ');
-      num = String(idx + 1);
-      author = escapeHtml(parts[0] || '').trim();
-      piece = escapeHtml(parts.slice(1).join(' - ') || '').trim().replace(/\[BR\]/g, '<br>');
+      songCounter++;
+      num = String(songCounter);
+      author = (parts[0] || '').trim();
+      piece = parts.slice(1).join(' - ').trim();
     } else {
-      num = String(idx + 1);
-      piece = escapeHtml(line).replace(/\[BR\]/g, '<br>');
+      songCounter++;
+      num = String(songCounter);
+      piece = line;
     }
 
-    if (author || piece) {
+    const isBreak = (author.toUpperCase() === 'PRESTAVKA' || author.toUpperCase() === 'PŘESTÁVKA');
+    if (isBreak) {
+      parsedItems.push({ isBreak: true, piece: piece || 'Přestávka' });
+    } else if (author || piece) {
+      if (!num) {
+        songCounter++;
+        num = String(songCounter);
+      } else if (!isNaN(parseInt(num, 10))) {
+        songCounter = parseInt(num, 10);
+      }
+      parsedItems.push({ isBreak: false, num, author, piece });
+    }
+  });
+
+  if (parsedItems.length === 0) return '';
+
+  const hasAnyAuthor = parsedItems.some(item => !item.isBreak && item.author.length > 0);
+  let rows = '';
+
+  parsedItems.forEach(item => {
+    if (item.isBreak) {
+      const breakText = escapeHtml(item.piece).replace(/\[BR\]|\r?\n/g, '<br>');
       rows += `
         <tr>
-          <td class="col-num">${num ? num + '.' : ''}</td>
-          <td class="col-author">${author}</td>
-          <td class="col-piece">${piece}</td>
+          <td colspan="3" style="text-align:center; padding:8px 6px; font-weight:700; font-style:italic; color:var(--text-muted); background:rgba(148,163,184,0.12); border-top:1px dashed var(--border); border-bottom:1px dashed var(--border);">
+            ☕ ${breakText}
+          </td>
         </tr>
       `;
+    } else {
+      const numSafe = escapeHtml(item.num);
+      const authorSafe = escapeHtml(item.author);
+      const pieceSafe = escapeHtml(item.piece).replace(/\[BR\]|\r?\n/g, '<br>');
+
+      if (hasAnyAuthor) {
+        rows += `
+          <tr>
+            <td class="col-num">${numSafe ? numSafe + '.' : ''}</td>
+            <td class="col-author">${authorSafe}</td>
+            <td class="col-piece">${pieceSafe}</td>
+          </tr>
+        `;
+      } else {
+        rows += `
+          <tr>
+            <td class="col-num">${numSafe ? numSafe + '.' : ''}</td>
+            <td class="col-piece" colspan="2">${pieceSafe}</td>
+          </tr>
+        `;
+      }
     }
   });
 
@@ -1251,8 +1304,19 @@ function generateRosterHtml(akceId) {
     ? akce.dirigent.trim() 
     : "Jiří Sycha";
 
+  const akceTyp = String(akce ? akce.typ : "").trim();
+  const jeZkouskaSmyccu = akceTyp === "Zkouška smyčců";
+  const jeZkouskaDechu = akceTyp === "Zkouška dechů";
+
   const dirigentPotvrdil = potvrdili.some(p => String(p.jmeno || "").trim() === dirigentJmeno);
-  const potvrdiliHudebnici = potvrdili.filter(p => String(p.jmeno || "").trim() !== dirigentJmeno);
+  const potvrdiliHudebnici = potvrdili.filter(p => {
+    if (String(p.jmeno || "").trim() === dirigentJmeno) return false;
+    const secL = String(p.sekce || "").trim().toLowerCase();
+    const isStringPlayer = SMYCKE_SECTIONS.some(s => secL.includes(s));
+    if (jeZkouskaSmyccu && !isStringPlayer) return false;
+    if (jeZkouskaDechu && isStringPlayer) return false;
+    return true;
+  });
   const grouped = {};
 
   potvrdiliHudebnici.forEach(p => {
@@ -2397,7 +2461,9 @@ function openAkceForm(param = null, isReadOnly = false) {
 
   const isEdit = akce !== null;
   const roAttr = isReadOnly ? 'disabled style="background: var(--bg); opacity: 0.85; cursor: not-allowed;"' : '';
-  const selectDisabledAttr = (isEdit || isReadOnly) ? 'disabled style="background: var(--bg); opacity: 0.85;"' : '';
+  const jeNehudebniEdit = isEdit && ['Oznámení', 'Informace', 'Anketa'].some(t => String(akce.typ || '').includes(t));
+  const selectDisabledAttr = (isReadOnly || jeNehudebniEdit) ? 'disabled style="background: var(--bg); opacity: 0.85; cursor: not-allowed;"' : '';
+  const nonMusicOptDisabled = (isEdit && !jeNehudebniEdit) ? 'disabled' : '';
   const formDateValue = formatDateForInput(akce?.datum || '');
   
   const parsed = parsovatPoznamku(akce?.poznamka || '');
@@ -2457,9 +2523,9 @@ function openAkceForm(param = null, isReadOnly = false) {
             <option value="Zkouška dechů" ${akce?.typ==='Zkouška dechů'?'selected':''}>Zkouška dechů</option>
             <option value="Generálka" ${akce?.typ==='Generálka'?'selected':''}>Generálka</option>
             <option value="Koncert" ${akce?.typ==='Koncert'?'selected':''}>Koncert</option>
-            <option value="Informace" ${(akce?.typ==='Informace' || akce?.typ==='Oznámení') ? 'selected' : ''}>Informace</option>
-            <option value="Informace (Historie)" ${(akce?.typ==='Informace (Historie)' || akce?.typ==='Informace (Infoarchiv)' || akce?.typ==='Oznámení (Archiv)') ? 'selected' : ''}>Informace (Historie)</option>
-            <option value="Anketa" ${akce?.typ==='Anketa'?'selected':''}>📊 Anketa</option>
+            <option value="Informace" ${(akce?.typ==='Informace' || akce?.typ==='Oznámení') ? 'selected' : ''} ${nonMusicOptDisabled}>Informace</option>
+            <option value="Informace (Historie)" ${(akce?.typ==='Informace (Historie)' || akce?.typ==='Informace (Infoarchiv)' || akce?.typ==='Oznámení (Archiv)') ? 'selected' : ''} ${nonMusicOptDisabled}>Informace (Historie)</option>
+            <option value="Anketa" ${akce?.typ==='Anketa'?'selected':''} ${nonMusicOptDisabled}>📊 Anketa</option>
           </select>
 
           <!-- VÝBĚR CÍLOVÉ SKUPINY PRO INFORMACE -->
@@ -2584,12 +2650,29 @@ function openAkceForm(param = null, isReadOnly = false) {
 
           <!-- BLOK: PROGRAM -->
           <div id="row_program" style="margin-top: 16px; background: var(--bg); padding: 12px; border-radius: 8px; border: 1px solid var(--border);">
-              <label style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px; position: sticky; top: -12px; background: var(--bg); z-index: 5; padding: 6px 0; border-bottom: 1px solid var(--border);">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom: 10px; position: sticky; top: -12px; background: var(--bg); z-index: 5; padding: 6px 0; border-bottom: 1px solid var(--border);">
                   <span style="font-weight:bold; color:var(--text);">🎼 Program</span>
-                  ${!isReadOnly ? `<button type="button" class="btn" style="padding:6px 12px; font-size:13px; background:var(--primary-light); width:auto;" onclick="addProgramRow()">➕ Přidat skladbu</button>` : ''}
+                  ${!isReadOnly ? `
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn" style="padding:6px 10px; font-size:12.5px; background:var(--surface); color:var(--text); border:1px solid var(--border); width:auto;" onclick="addProgramBreakRow()">☕ Přestávka</button>
+                      <button type="button" class="btn" style="padding:6px 12px; font-size:12.5px; background:var(--primary-light); width:auto;" onclick="addProgramRow()">➕ Přidat skladbu</button>
+                    </div>
+                  ` : ''}
+              </div>
+
+              <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--text); margin-bottom:12px; cursor:${isReadOnly ? 'default' : 'pointer'}; user-select:none;">
+                  <input type="checkbox" id="f_prog_use_author" checked onchange="toggleProgramAuthorMode()" style="width:16px; height:16px; accent-color:var(--primary);" ${roAttr}>
+                  <span>Uvádět u skladeb skladatele</span>
               </label>
+
               <div id="program-rows"></div>
-              ${!isReadOnly ? `<button type="button" class="btn" style="width:100%; margin-top:8px; padding:10px; font-size:14px; background:var(--primary-light);" onclick="addProgramRow()">➕ Přidat další skladbu</button>` : ''}
+
+              ${!isReadOnly ? `
+                <div style="display:flex; gap:8px; margin-top:8px;">
+                  <button type="button" class="btn" style="flex:1; padding:10px; font-size:13.5px; background:var(--primary-light);" onclick="addProgramRow()">➕ Další skladba</button>
+                  <button type="button" class="btn" style="width:auto; padding:10px 14px; font-size:13.5px; background:var(--surface); color:var(--text); border:1px solid var(--border);" onclick="addProgramBreakRow()">☕ Přestávka</button>
+                </div>
+              ` : ''}
           </div>
 
           <!-- BLOK: HARMONOGRAM -->
@@ -2618,7 +2701,19 @@ function openAkceForm(param = null, isReadOnly = false) {
   document.body.insertAdjacentHTML('beforeend', html);
   toggleAkceFields(); 
   
-  programLines.forEach(p => addProgramRow(p.num, p.author, p.piece, isReadOnly));
+  const songRows = programLines.filter(p => String(p.author || '').trim().toUpperCase() !== 'PRESTAVKA');
+  const shouldShowAuthor = songRows.length === 0 || songRows.some(p => String(p.author || '').trim().length > 0);
+  const useAuthorChk = document.getElementById('f_prog_use_author');
+  if (useAuthorChk) useAuthorChk.checked = shouldShowAuthor;
+
+  programLines.forEach(p => {
+    if (String(p.author || '').trim().toUpperCase() === 'PRESTAVKA') {
+      addProgramBreakRow(p.piece || 'Přestávka', isReadOnly);
+    } else {
+      addProgramRow(p.num, p.author, p.piece, isReadOnly);
+    }
+  });
+  toggleProgramAuthorMode();
   scheduleLines.forEach(s => addScheduleRow(s.time, s.desc, isReadOnly));
 }
 
@@ -2628,24 +2723,31 @@ function moveProgramRow(btn, direction) {
   if (direction === -1 && row.previousElementSibling) {
     row.parentElement.insertBefore(row, row.previousElementSibling);
   } else if (direction === 1 && row.nextElementSibling) {
-    row.parentElement.insertBefore(row, row.nextElementSibling, row);
+    row.parentElement.insertBefore(row.nextElementSibling, row);
   }
   renumberProgramRows();
 }
 
 function renumberProgramRows() {
   const rows = document.querySelectorAll('.prog-item-row');
-  rows.forEach((r, idx) => {
+  let songNum = 0;
+  rows.forEach((r) => {
+    if (r.dataset.isBreak === 'true') return;
+    songNum++;
     const numInput = r.querySelector('.prog-num');
-    if (numInput && (!numInput.value || !isNaN(parseInt(numInput.value)))) {
-      numInput.value = (idx + 1);
+    if (numInput && (!numInput.value || !isNaN(parseInt(numInput.value, 10)))) {
+      numInput.value = songNum;
     }
   });
 }
 
 function removeProgramRow(btn) {
-  if (confirm("Opravdu chcete tuto skladbu z programu odstranit?")) {
-    const row = btn.closest('.prog-item-row');
+  const row = btn.closest('.prog-item-row');
+  const isBreak = row && row.dataset.isBreak === 'true';
+  const msg = isBreak
+    ? "Opravdu chcete přestávku z programu odstranit?"
+    : "Opravdu chcete tuto skladbu z programu odstranit?";
+  if (confirm(msg)) {
     if (row) {
       row.remove();
       renumberProgramRows();
@@ -2653,12 +2755,73 @@ function removeProgramRow(btn) {
   }
 }
 
+function toggleProgramAuthorMode() {
+  const useAuthor = document.getElementById('f_prog_use_author')?.checked ?? true;
+  document.querySelectorAll('.prog-item-row').forEach(row => {
+    if (row.dataset.isBreak === 'true') return;
+    const topFlex = row.querySelector('.prog-top-flex');
+    const authorWrap = row.querySelector('.prog-author-wrap');
+    const pieceWrap = row.querySelector('.prog-piece-wrap');
+    const pieceInput = row.querySelector('.prog-piece');
+    if (!topFlex || !authorWrap || !pieceWrap) return;
+
+    if (useAuthor) {
+      authorWrap.style.display = 'block';
+      if (pieceWrap.parentElement === topFlex) {
+        row.appendChild(pieceWrap);
+      }
+      if (pieceInput) {
+        pieceInput.rows = 2;
+        pieceInput.style.minHeight = '54px';
+      }
+    } else {
+      authorWrap.style.display = 'none';
+      if (pieceWrap.parentElement !== topFlex) {
+        topFlex.appendChild(pieceWrap);
+      }
+      if (pieceInput) {
+        pieceInput.rows = 1;
+        pieceInput.style.minHeight = '38px';
+      }
+    }
+  });
+}
+
+function addProgramBreakRow(label = 'Přestávka', isReadOnly = false) {
+  const cont = document.getElementById('program-rows');
+  if (!cont) return;
+
+  const roAttr = isReadOnly ? 'disabled style="background:var(--bg); opacity:0.85; cursor:not-allowed;"' : '';
+  const div = document.createElement('div');
+  div.className = 'prog-item-row';
+  div.dataset.isBreak = 'true';
+  div.style = 'border: 1px dashed #94a3b8; padding: 8px 10px; margin-bottom: 10px; border-radius: 8px; background: rgba(148, 163, 184, 0.10);';
+
+  div.innerHTML = `
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span style="font-size: 16px; flex-shrink: 0;">☕</span>
+      <input type="hidden" class="prog-num" value="—">
+      <input type="hidden" class="prog-author" value="PRESTAVKA">
+      <input type="text" class="modal-input prog-piece" placeholder="Přestávka (např. Přestávka 15 min)" value="${escapeHtml(label)}" style="flex: 1; margin: 0; padding: 7px 10px; font-size: 14px; font-weight: 700; text-align: center;" ${roAttr}>
+      ${!isReadOnly ? `
+        <div style="display: flex; gap: 4px; flex-shrink: 0;">
+          <button type="button" class="btn" style="padding: 4px 8px; font-size: 12px; background: var(--bg); color: var(--text); border: 1px solid var(--border); width: auto;" onclick="moveProgramRow(this, -1)" title="Posunout nahoru">▲</button>
+          <button type="button" class="btn" style="padding: 4px 8px; font-size: 12px; background: var(--bg); color: var(--text); border: 1px solid var(--border); width: auto;" onclick="moveProgramRow(this, 1)" title="Posunout dolů">▼</button>
+          <button type="button" class="btn" style="padding: 4px 8px; font-size: 12px; background: transparent; color: var(--danger); border: 1px solid var(--danger); width: auto;" onclick="removeProgramRow(this)" title="Smazat přestávku">✕</button>
+        </div>
+      ` : ''}
+    </div>
+  `;
+  cont.appendChild(div);
+}
+
 function addProgramRow(num = '', author = '', piece = '', isReadOnly = false) {
   const cont = document.getElementById('program-rows');
   if (!cont) return;
   
   if (!num) {
-    num = cont.querySelectorAll('.prog-item-row').length + 1;
+    const existingSongs = Array.from(cont.querySelectorAll('.prog-item-row')).filter(r => r.dataset.isBreak !== 'true').length;
+    num = existingSongs + 1;
   }
 
   const roAttr = isReadOnly ? 'disabled style="background:var(--bg); opacity:0.85; cursor:not-allowed;"' : '';
@@ -2675,23 +2838,24 @@ function addProgramRow(num = '', author = '', piece = '', isReadOnly = false) {
       </div>
     ` : ''}
 
-    <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+    <div class="prog-top-flex" style="display: flex; gap: 8px; margin-bottom: 8px; align-items: flex-start;">
       <div style="width: 52px; flex-shrink: 0;">
         <label style="font-size: 11px; font-weight: 600; display: block; margin-bottom: 2px;">Pořadí:</label>
-        <input type="text" class="modal-input prog-num" placeholder="1" value="${escapeHtml(num)}" style="padding: 8px 6px; font-size: 14px; text-align: right;" ${roAttr}>
+        <input type="text" class="modal-input prog-num" placeholder="1" value="${escapeHtml(num)}" style="padding: 8px 6px; font-size: 14px; text-align: right; margin: 0;" ${roAttr}>
       </div>
-      <div style="flex: 1; min-width: 0;">
+      <div class="prog-author-wrap" style="flex: 1; min-width: 0;">
         <label style="font-size: 11px; font-weight: 600; display: block; margin-bottom: 2px;">Autor / Skladatel:</label>
-        <input type="text" class="modal-input prog-author" placeholder="např. Antonín Dvořák" value="${escapeHtml(author)}" style="padding: 8px 10px; font-size: 14px;" ${roAttr}>
+        <input type="text" class="modal-input prog-author" placeholder="např. Antonín Dvořák" value="${escapeHtml(author)}" style="padding: 8px 10px; font-size: 14px; margin: 0;" ${roAttr}>
       </div>
     </div>
     
-    <div>
+    <div class="prog-piece-wrap" style="flex: 1; min-width: 0;">
       <label style="font-size: 11px; font-weight: 600; display: block; margin-bottom: 2px;">Dílo / Skladba:</label>
-      <textarea class="modal-input prog-piece" placeholder="např. Symfonie č. 9 e moll „Z Nového světa“, op. 95" rows="2" style="padding: 8px 10px; font-size: 14px; min-height: 54px; resize: vertical; line-height: 1.4;" ${roAttr}>${escapeHtml(piece).replace(/\[BR\]/g, '\n')}</textarea>
+      <textarea class="modal-input prog-piece" placeholder="např. Symfonie č. 9 e moll „Z Nového světa“, op. 95" rows="2" style="padding: 8px 10px; font-size: 14px; min-height: 54px; resize: vertical; line-height: 1.4; margin: 0;" ${roAttr}>${escapeHtml(piece).replace(/\[BR\]/g, '\n')}</textarea>
     </div>
   `;
   cont.appendChild(div);
+  toggleProgramAuthorMode();
 }
 
 function addScheduleRow(time = '', desc = '', isReadOnly = false) {
@@ -2782,18 +2946,24 @@ function submitAkceForm(e, akceId) {
     .replace(/={2,}\s*HARMONOGRAM\s*={2,}[\s\S]*/gi, '')
     .trim();
   
-  const progNums = document.querySelectorAll('.prog-num');
-  const progAuthors = document.querySelectorAll('.prog-author');
-  const progPieces = document.querySelectorAll('.prog-piece');
+  const useAuthor = document.getElementById('f_prog_use_author')?.checked ?? true;
+  const progRows = document.querySelectorAll('.prog-item-row');
   let progLines = [];
-  for(let i = 0; i < progPieces.length; i++) {
-    let num = progNums[i].value.trim();
-    let author = progAuthors[i].value.trim();
-    let piece = progPieces[i].value.trim().replace(/\n/g, '[BR]');
-    if (author || piece) {
-      progLines.push(`${num}|${author}|${piece}`);
+  progRows.forEach(row => {
+    const isBreak = row.dataset.isBreak === 'true';
+    const num = (row.querySelector('.prog-num')?.value || '').trim();
+    let author = (row.querySelector('.prog-author')?.value || '').trim();
+    const piece = (row.querySelector('.prog-piece')?.value || '').trim().replace(/\r?\n/g, '[BR]');
+
+    if (isBreak) {
+      progLines.push(`—|PRESTAVKA|${piece || 'Přestávka'}`);
+    } else {
+      if (!useAuthor) author = '';
+      if (author || piece) {
+        progLines.push(`${num}|${author}|${piece}`);
+      }
     }
-  }
+  });
   // Program se připojí pouze pokud typ NENÍ Informace ani Anketa
   if (!jeOznameni && typ !== 'Anketa' && progLines.length > 0) {
     finalPoznamka += `\n\n===PROGRAM===\n` + progLines.join('\n');
@@ -5085,7 +5255,7 @@ function generateAnketaHtml(akce, canEdit) {
           <div class="card-title" style="flex:1;">${escapeHtml(akce.nazev)}</div>
           ${editBtn}
         </div>
-        ${parsed.mainNote ? `<p style="font-size:14px; color:var(--text-muted); margin: 6px 0 12px 0; line-height:1.4;">${escapeHtml(parsed.mainNote)}</p>` : ''}
+        ${parsed.mainNote ? `<div class="formatted-note" style="font-size:14px; color:var(--text-muted); margin: 6px 0 12px 0; line-height:1.45;">${formatRichText(parsed.mainNote)}</div>` : ''}
         ${optionsHtml}
         ${resultsHtml}
         ${publishBtn}

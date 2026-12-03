@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bolech-dynamic-cache-v64';
+const CACHE_NAME = 'bolech-dynamic-cache-v65';
 
 const STATIC_ASSETS = [
   './',
