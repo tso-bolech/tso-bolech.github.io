@@ -3574,6 +3574,17 @@ function getDirigentProgramy(u = user) {
 // =========================================================================
 // NOTOVÝ ARCHIV PRO HRÁČE A DIRIGENTY
 // =========================================================================
+function parseNoteSections(secRaw) {
+  const safe = String(secRaw || '').replace(/Klarinety\s*\/\s*Saxofony/gi, 'KLARINETY_SAX_TOKEN');
+  const parts = safe.split(/[,;/+]/).map(s => s.trim()).filter(Boolean);
+  const normalized = parts.map(s =>
+    (s === 'KLARINETY_SAX_TOKEN' || s === 'Klarinety' || s === 'Saxofony')
+      ? 'Klarinety / Saxofony'
+      : s
+  );
+  return Array.from(new Set(normalized));
+}
+
 function vykresliNoty(dataNoty, nastrojUzivatele, jeDirigent = false) {
   const kontejner = document.getElementById('notyContainer');
   const infoText = document.getElementById('notyNastrojInfo');
@@ -3635,8 +3646,7 @@ function vykresliNoty(dataNoty, nastrojUzivatele, jeDirigent = false) {
       }
     }
 
-    const secRaw = String(nota.sekce || '').trim();
-    const prirazeneSekce = secRaw.split(/[,;/+]/).map(s => s.trim()).filter(Boolean);
+    const prirazeneSekce = parseNoteSections(nota.sekce);
 
     if (efektivniNastroj === 'Partitura') {
       return prirazeneSekce.includes('Partitura');
@@ -3921,7 +3931,7 @@ function pridatSekciKNote(sIdx, fIdx, novaSekce) {
   const soub = window.stromSlozek[sIdx]?.soubory[fIdx];
   if (!soub) return;
 
-  let secs = String(soub.sekce || '').split(/[,;/+]/).map(s => s.trim()).filter(Boolean);
+  let secs = parseNoteSections(soub.sekce);
   if (!secs.includes(novaSekce)) {
     secs.push(novaSekce);
     soub.sekce = secs.join(', ');
@@ -3939,7 +3949,7 @@ function odebratSekciZNoty(sIdx, fIdx, odebiranaSekce) {
   const soub = window.stromSlozek[sIdx]?.soubory[fIdx];
   if (!soub) return;
 
-  let secs = String(soub.sekce || '').split(/[,;/+]/).map(s => s.trim()).filter(Boolean);
+  let secs = parseNoteSections(soub.sekce);
   if (secs.length > 1) {
     secs = secs.filter(s => s !== odebiranaSekce);
     soub.sekce = secs.join(', ');
@@ -4074,7 +4084,7 @@ function vykresliAdminNoty(cestaKteraMaBytOtevrena = null) {
           <div class="folder-content" style="padding: 12px; display: flex; flex-direction: column; gap: 6px; background: var(--bg);">
             ${s.soubory.map((soub, fIdx) => {
               const isSelected = window.vybraneNotyKEmailu.some(n => n.odkaz === soub.odkaz);
-              const secs = String(soub.sekce || '').split(/[,;/+]/).map(x => x.trim()).filter(Boolean);
+              const secs = parseNoteSections(soub.sekce);
 
               const dalsiSekceOptions = PARTITURA_SECTIONS
                 .filter(sec => !secs.includes(sec))
