@@ -4002,13 +4002,41 @@ function vykresliAdminNoty(cestaKteraMaBytOtevrena = null) {
       return;
     }
 
-    appData.noty.forEach(nota => {
+        appData.noty.forEach(nota => {
       let skladbaText = String(nota.skladba || '').trim();
       if (!skladbaText) return;
 
-      let lastDash = skladbaText.lastIndexOf(' - ');
-      let cesta = lastDash !== -1 ? skladbaText.substring(0, lastDash).trim() : 'Základní složka';
-      let soubor = lastDash !== -1 ? skladbaText.substring(lastDash + 3).trim() : skladbaText;
+      // Rozdělení na nadřazenou cestu (podle " / ") a poslední část se složkou + souborem
+      const lastSlash = skladbaText.lastIndexOf(' / ');
+      const parentPath = lastSlash !== -1 ? skladbaText.substring(0, lastSlash).trim() : '';
+      const tail = lastSlash !== -1 ? skladbaText.substring(lastSlash + 3).trim() : skladbaText;
+
+      const parts = tail.split(' - ').map(p => p.trim()).filter(Boolean);
+      let folderName = '';
+      let soubor = '';
+
+      // 1. Detekce opakujícího se názvu složky (např. "Nedbal - Valcik deti - Nedbal - Valcik deti - ...")
+      for (let i = 1; i <= Math.floor(parts.length / 2); i++) {
+        const left = parts.slice(0, i).join(' - ').toLowerCase();
+        const right = parts.slice(i, i * 2).join(' - ').toLowerCase();
+        if (left === right) {
+          folderName = parts.slice(0, i).join(' - ');
+          soubor = parts.slice(i * 2).join(' - ');
+          break;
+        }
+      }
+
+      // 2. Pokud se název neopakuje, použijeme původní chování podle poslední pomlčky
+      let cesta;
+      if (folderName) {
+        cesta = parentPath ? `${parentPath} / ${folderName}` : folderName;
+        if (!soubor) soubor = tail;
+      } else {
+        const lastDash = skladbaText.lastIndexOf(' - ');
+        cesta = lastDash !== -1 ? skladbaText.substring(0, lastDash).trim() : 'Základní složka';
+        soubor = lastDash !== -1 ? skladbaText.substring(lastDash + 3).trim() : skladbaText;
+      }
+
 
       if (!slozkyMap[cesta]) {
         const st = zachovanyStavSlozek[cesta];
