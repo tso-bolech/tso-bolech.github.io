@@ -29,7 +29,7 @@ let appData = { akce: [], noty: [], ucast: [], clenove: [], zadosti: [], orchest
 window.vybraneNotyKEmailu = [];
 
 const PARTITURA_SECTIONS = [
-  "1. Housle", "2. Housle", "Violy", "Violoncella", "Kontrabasy", "Baskytara",
+  "Partitura", "1. Housle", "2. Housle", "Violy", "Violoncella", "Kontrabasy", "Baskytara",
   "Flétny", "Hoboje", "Klarinety / Saxofony", "Fagoty", "Lesní rohy", 
   "Trubky", "Trombóny a Tuba", "Bicí nástroje", "Klávesy", "Kytary", "Zpěv", 
   "Smyčce", "Dechy", "Dřeva", "Žestě", "Hosté"
