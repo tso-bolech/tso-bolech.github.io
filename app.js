@@ -3585,6 +3585,44 @@ function parseNoteSections(secRaw) {
   return Array.from(new Set(normalized));
 }
 
+function parseNotaPath(skladbaTextRaw) {
+  const skladbaText = String(skladbaTextRaw || '').trim();
+  if (!skladbaText) return { cesta: 'Základní složka', soubor: '' };
+
+  const lastSlash = skladbaText.lastIndexOf(' / ');
+  const parentPath = lastSlash !== -1 ? skladbaText.substring(0, lastSlash).trim() : '';
+  const tail = lastSlash !== -1 ? skladbaText.substring(lastSlash + 3).trim() : skladbaText;
+
+  const parts = tail.split(' - ').map(p => p.trim()).filter(Boolean);
+  let folderName = '';
+  let soubor = '';
+
+  // Detekce opakujícího se názvu složky (např. "Nedbal - Valcik deti - Nedbal - Valcik deti - ...")
+  for (let i = 1; i <= Math.floor(parts.length / 2); i++) {
+    const left = parts.slice(0, i).join(' - ').toLowerCase();
+    const right = parts.slice(i, i * 2).join(' - ').toLowerCase();
+    if (left === right) {
+      folderName = parts.slice(0, i).join(' - ');
+      soubor = parts.slice(i * 2).join(' - ');
+      break;
+    }
+  }
+
+  if (folderName) {
+    return {
+      cesta: parentPath ? `${parentPath} / ${folderName}` : folderName,
+      soubor: soubor || tail
+    };
+  }
+
+  const lastDash = skladbaText.lastIndexOf(' - ');
+  return {
+    cesta: lastDash !== -1 ? skladbaText.substring(0, lastDash).trim() : 'Základní složka',
+    soubor: lastDash !== -1 ? skladbaText.substring(lastDash + 3).trim() : skladbaText
+  };
+}
+
+
 function vykresliNoty(dataNoty, nastrojUzivatele, jeDirigent = false) {
   const kontejner = document.getElementById('notyContainer');
   const infoText = document.getElementById('notyNastrojInfo');
@@ -3687,9 +3725,17 @@ function vykresliNoty(dataNoty, nastrojUzivatele, jeDirigent = false) {
     let emailPredmet = encodeURIComponent(`Noty TSO Bolech - ${program}`);
     let emailTelo = `Dobrý den,\n\nzasílám odkazy pro přímé stažení not (Program: ${program}, Part: ${efektivniNastroj}):\n\n`;
     noty.forEach(n => {
+      const { cesta, soubor } = parseNotaPath(n.skladba);
+      const posLomitko = cesta.lastIndexOf(' / ');
+      const nazevSkladby = posLomitko !== -1 ? cesta.substring(posLomitko + 3).trim() : cesta;
+      const cistyNazev = (cesta === 'Základní složka' || !soubor)
+        ? (soubor || n.skladba)
+        : `${nazevSkladby} – ${soubor}`;
+
       let stahovaciOdkaz = n.odkaz.replace(/.*\/d\/([a-zA-Z0-9_-]+).*/, 'https://drive.google.com/uc?export=download&id=$1');
-      emailTelo += `- ${n.skladba}:\n  ${stahovaciOdkaz}\n\n`;
+      emailTelo += `- ${cistyNazev}:\n  ${stahovaciOdkaz}\n\n`;
     });
+
     emailTelo += `Portál TSO Bolech`;
 
     let mailtoOdkaz = `mailto:${mujEmail}?subject=${emailPredmet}&body=${encodeURIComponent(emailTelo)}`;
@@ -3717,12 +3763,22 @@ function vykresliNoty(dataNoty, nastrojUzivatele, jeDirigent = false) {
         ? `https://docs.google.com/viewer?embedded=false&url=${encodeURIComponent(`https://drive.google.com/uc?id=${fileId}&export=download`)}` 
         : nota.odkaz;
 
+      const { cesta, soubor } = parseNotaPath(nota.skladba);
+      const posLomitko = cesta.lastIndexOf(' / ');
+      const nazevSkladby = posLomitko !== -1 ? cesta.substring(posLomitko + 3).trim() : cesta;
+      const cistyNazev = (cesta === 'Základní složka' || !soubor)
+        ? (soubor || nota.skladba)
+        : `${nazevSkladby} – ${soubor}`;
+
+      const zobrazeneSekce = parseNoteSections(nota.sekce).join(', ');
+
       html += `
         <div class="nota-card">
           <div class="nota-info">
-            <h4>${escapeHtml(nota.skladba)}</h4>
-            <span>${escapeHtml(nota.sekce)}</span>
+            <h4>${escapeHtml(cistyNazev)}</h4>
+            <span>${escapeHtml(zobrazeneSekce)}</span>
           </div>
+
           <div style="display:flex; gap:8px; align-items:center;">
             <a href="${webViewerUrl}" target="_blank" class="btn-nota-mail" title="Prohlédnout na webu" style="text-decoration:none; font-size:16px;">
               👁️
@@ -4002,41 +4058,11 @@ function vykresliAdminNoty(cestaKteraMaBytOtevrena = null) {
       return;
     }
 
-        appData.noty.forEach(nota => {
+    appData.noty.forEach(nota => {
       let skladbaText = String(nota.skladba || '').trim();
       if (!skladbaText) return;
 
-      // Rozdělení na nadřazenou cestu (podle " / ") a poslední část se složkou + souborem
-      const lastSlash = skladbaText.lastIndexOf(' / ');
-      const parentPath = lastSlash !== -1 ? skladbaText.substring(0, lastSlash).trim() : '';
-      const tail = lastSlash !== -1 ? skladbaText.substring(lastSlash + 3).trim() : skladbaText;
-
-      const parts = tail.split(' - ').map(p => p.trim()).filter(Boolean);
-      let folderName = '';
-      let soubor = '';
-
-      // 1. Detekce opakujícího se názvu složky (např. "Nedbal - Valcik deti - Nedbal - Valcik deti - ...")
-      for (let i = 1; i <= Math.floor(parts.length / 2); i++) {
-        const left = parts.slice(0, i).join(' - ').toLowerCase();
-        const right = parts.slice(i, i * 2).join(' - ').toLowerCase();
-        if (left === right) {
-          folderName = parts.slice(0, i).join(' - ');
-          soubor = parts.slice(i * 2).join(' - ');
-          break;
-        }
-      }
-
-      // 2. Pokud se název neopakuje, použijeme původní chování podle poslední pomlčky
-      let cesta;
-      if (folderName) {
-        cesta = parentPath ? `${parentPath} / ${folderName}` : folderName;
-        if (!soubor) soubor = tail;
-      } else {
-        const lastDash = skladbaText.lastIndexOf(' - ');
-        cesta = lastDash !== -1 ? skladbaText.substring(0, lastDash).trim() : 'Základní složka';
-        soubor = lastDash !== -1 ? skladbaText.substring(lastDash + 3).trim() : skladbaText;
-      }
-
+      const { cesta, soubor } = parseNotaPath(skladbaText);
 
       if (!slozkyMap[cesta]) {
         const st = zachovanyStavSlozek[cesta];
